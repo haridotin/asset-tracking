@@ -1,0 +1,587 @@
+openapi: 3.0.3
+info:
+  title: Asset Management API
+  version: 1.0.0
+  description: REST API for managing assets, asset types, part numbers, locations, place types, users, and transactions.
+servers:
+  - url: http://localhost:3500
+security:
+  - bearerAuth: []
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    Role:
+      type: string
+      enum: [USER, ADMIN]
+    TransactionStatus:
+      type: string
+      enum:
+        [
+          pending,
+          approvedByAdmin,
+          rejectedByAdmin,
+          returnPending,
+          returnAprovedByAdmin,
+          returnRejectedByAdmin,
+        ]
+    UserCreate:
+      type: object
+      required: [name, role, email, password]
+      properties:
+        name: { type: string }
+        role: { $ref: "#/components/schemas/Role" }
+        email: { type: string }
+        password: { type: string }
+    UserLogin:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string }
+        password: { type: string }
+    UserUpdate:
+      type: object
+      properties:
+        name: { type: string }
+        role: { $ref: "#/components/schemas/Role" }
+        email: { type: string }
+        password: { type: string }
+    AssetTypeCreate:
+      type: object
+      required: [assetType, isActive, data]
+      properties:
+        assetType: { type: string }
+        isActive: { type: boolean }
+        data:
+          type: array
+          items: { type: string }
+          minItems: 1
+    AssetTypeUpdate:
+      type: object
+      properties:
+        isActive: { type: boolean }
+        data:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: integer }
+              key: { type: string }
+              action: { type: string, enum: [update, create] }
+    FieldCreate:
+      type: object
+      required: [assetTypesId, data]
+      properties:
+        assetTypesId: { type: integer }
+        data:
+          type: array
+          items: { type: string }
+          minItems: 1
+    AssetCreate:
+      type: object
+      required: [partNumberId, assetTypeId, data]
+      properties:
+        partNumberId: { type: integer }
+        assetTypeId: { type: integer }
+        data:
+          type: array
+          items:
+            type: object
+            required: [key, value]
+            properties:
+              key: { type: string }
+              value: { type: string }
+    AssetUpdate:
+      type: object
+      required: [assetTypesId, partNumberId, data]
+      properties:
+        assetTypesId: { type: integer }
+        partNumberId: { type: integer }
+        data:
+          type: array
+          items:
+            type: object
+            required: [key, value]
+            properties:
+              key: { type: string }
+              value: { type: string }
+    PartNumberCreate:
+      type: object
+      required: [quality]
+      properties:
+        quality: { type: integer }
+    PartNumberUpdate:
+      type: object
+      properties:
+        partNumber: { type: string }
+        model: { type: string }
+        storage: { type: string }
+        manufacture: { type: string }
+        vendor: { type: string }
+        assetId: { type: integer }
+    PlaceTypeCreate:
+      type: object
+      required: [placeType]
+      properties:
+        placeType: { type: string }
+    PlaceTypeUpdate:
+      type: object
+      required: [placeType]
+      properties:
+        placeType: { type: string }
+    LocationCreate:
+      type: object
+      required: [placeTypeId, placeName]
+      properties:
+        placeTypeId: { type: integer }
+        placeName: { type: string }
+    LocationUpdate:
+      type: object
+      properties:
+        placeTypeId: { type: integer }
+        placeName: { type: string }
+    TransactionCreate:
+      type: object
+      required: [assetId, partNumberId, locationId]
+      properties:
+        assetId: { type: integer }
+        partNumberId: { type: integer }
+        locationId: { type: integer }
+    TransactionAdminUpdate:
+      type: object
+      required: [status]
+      properties:
+        status: { $ref: "#/components/schemas/TransactionStatus" }
+paths:
+  /user/create:
+    post:
+      summary: Create user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UserCreate" }
+      responses:
+        "201": { description: Created }
+        "409": { description: Conflict }
+        "400": { description: Bad Request }
+  /user/list/{id}:
+    get:
+      summary: List users (admin) or self (user)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: OK }
+        "401": { description: Unauthorized }
+        "403": { description: Forbidden }
+  /user/update/{id}:
+    put:
+      summary: Update user (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UserUpdate" }
+      responses:
+        "201": { description: Updated }
+        "401": { description: Unauthorized }
+        "403": { description: Forbidden }
+  /user/delete/{id}:
+    delete:
+      summary: Delete user (admin only)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Deleted }
+        "401": { description: Unauthorized }
+        "403": { description: Forbidden }
+  /user/login:
+    post:
+      summary: Login and get JWT
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UserLogin" }
+      responses:
+        "200": { description: OK }
+        "400": { description: Bad Request }
+
+  /asset-type/create:
+    post:
+      summary: Create asset type (admin)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AssetTypeCreate" }
+      responses:
+        "201": { description: Created }
+        "401": { description: Unauthorized }
+        "403": { description: Forbidden }
+        "409": { description: Conflict }
+  /asset-type/list-all:
+    get:
+      summary: List asset types (admin)
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: OK }
+        "401": { description: Unauthorized }
+        "403": { description: Forbidden }
+  /asset-type/fields/{id}:
+    get:
+      summary: Get asset type with fields (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: OK }
+        "400": { description: Bad Request }
+        "401": { description: Unauthorized }
+        "403": { description: Forbidden }
+  /asset-type/list-by-status:
+    get:
+      summary: List asset types by status (admin)
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: OK }
+        "401": { description: Unauthorized }
+        "403": { description: Forbidden }
+  /asset-type/update/{id}:
+    put:
+      summary: Update asset type and fields (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AssetTypeUpdate" }
+      responses:
+        "201": { description: Updated }
+        "401": { description: Unauthorized }
+        "403": { description: Forbidden }
+
+  /fields/create:
+    post:
+      summary: Create fields for asset type
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FieldCreate" }
+      responses:
+        "200": { description: Created }
+        "400": { description: Bad Request }
+
+  /asset/create:
+    post:
+      summary: Create asset (admin)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AssetCreate" }
+      responses:
+        "201": { description: Created }
+        "401": { description: Unauthorized }
+        "403": { description: Forbidden }
+  /asset/list-all:
+    get:
+      summary: List all assets (admin)
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: OK }
+        "401": { description: Unauthorized }
+        "403": { description: Forbidden }
+  /asset/list/{id}:
+    get:
+      summary: Get asset with fields and data (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: OK }
+        "400": { description: Bad Request }
+        "401": { description: Unauthorized }
+        "403": { description: Forbidden }
+  /asset/update/{id}:
+    put:
+      summary: Update asset (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AssetUpdate" }
+      responses:
+        "200": { description: Updated }
+        "401": { description: Unauthorized }
+        "403": { description: Forbidden }
+
+  /part-number/create:
+    post:
+      summary: Create part number
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PartNumberCreate" }
+      responses:
+        "200": { description: Created }
+        "400": { description: Bad Request }
+  /part-number/list-all:
+    get:
+      summary: List all part numbers
+      responses:
+        "200": { description: OK }
+  /part-number/list/{id}:
+    get:
+      summary: Get part number by id
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: OK }
+        "404": { description: Not Found }
+  /part-number/update/{id}:
+    put:
+      summary: Update part number
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PartNumberUpdate" }
+      responses:
+        "200": { description: Updated }
+  /part-number/delete/{id}:
+    delete:
+      summary: Delete part number
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Deleted }
+
+  /place-type/create:
+    post:
+      summary: Create place type (admin)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PlaceTypeCreate" }
+      responses:
+        "200": { description: Created }
+        "401": { description: Unauthorized }
+        "403": { description: Forbidden }
+        "409": { description: Conflict }
+  /place-type/list-all:
+    get:
+      summary: List all place types (admin)
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: OK }
+        "401": { description: Unauthorized }
+        "403": { description: Forbidden }
+  /place-type/update/{id}:
+    put:
+      summary: Update place type (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PlaceTypeUpdate" }
+      responses:
+        "200": { description: Updated }
+        "401": { description: Unauthorized }
+        "403": { description: Forbidden }
+  /place-type/delete/{id}:
+    delete:
+      summary: Delete place type
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Deleted }
+
+  /location/create:
+    post:
+      summary: Create location (admin)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LocationCreate" }
+      responses:
+        "200": { description: Created }
+        "401": { description: Unauthorized }
+        "403": { description: Forbidden }
+  /location/list-all:
+    get:
+      summary: List all locations (admin)
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: OK }
+        "401": { description: Unauthorized }
+        "403": { description: Forbidden }
+  /location/list/{id}:
+    get:
+      summary: Get location by id (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: OK }
+        "401": { description: Unauthorized }
+        "403": { description: Forbidden }
+        "404": { description: Not Found }
+  /location/update/{id}:
+    put:
+      summary: Update location (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LocationUpdate" }
+      responses:
+        "201": { description: Updated }
+        "401": { description: Unauthorized }
+        "403": { description: Forbidden }
+  /location/delete/{id}:
+    delete:
+      summary: Delete location
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Deleted }
+
+  /transaction/create:
+    post:
+      summary: Create transaction (admin or user)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TransactionCreate" }
+      responses:
+        "200": { description: Created }
+        "401": { description: Unauthorized }
+        "403": { description: Forbidden }
+  /transaction/return-asset/{id}:
+    get:
+      summary: Return asset (admin or user)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Return requested }
+        "401": { description: Unauthorized }
+        "403": { description: Forbidden }
+  /transaction/list-all:
+    get:
+      summary: List all transactions (admin)
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: OK }
+        "401": { description: Unauthorized }
+        "403": { description: Forbidden }
+  /transaction/approved-by-admin/{id}:
+    put:
+      summary: Approve/Reject by admin
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TransactionAdminUpdate" }
+      responses:
+        "200": { description: Updated }
+        "401": { description: Unauthorized }
+        "403": { description: Forbidden }
+  /transaction/delete/{id}:
+    delete:
+      summary: Delete transaction (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Deleted }
